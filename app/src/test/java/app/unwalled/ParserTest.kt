@@ -202,4 +202,22 @@ class ParserTest {
         ).jsonObject
         assertNull(Innertube.extractVisitorData(blank))
     }
+
+    @Test
+    fun extractContinuationBothShapes() {
+        // WEB_REMIX: musicShelfRenderer continuations
+        val remix = Json.parseToJsonElement(
+            """{"contents":{"musicShelfRenderer":{"continuations":[
+              {"nextContinuationData":{"continuation":"REMIX_TOKEN"}}]}}}"""
+        ).jsonObject
+        assertEquals("REMIX_TOKEN", Innertube.extractContinuation(remix))
+        // WEB: continuationItemRenderer continuationCommand
+        val web = Json.parseToJsonElement(
+            """{"contents":[{"continuationItemRenderer":{"continuationEndpoint":
+              {"continuationCommand":{"token":"WEB_TOKEN"}}}}]}"""
+        ).jsonObject
+        assertEquals("WEB_TOKEN", Innertube.extractContinuation(web))
+        val none = Json.parseToJsonElement("""{"contents":[]}""").jsonObject
+        assertNull(Innertube.extractContinuation(none))
+    }
 }

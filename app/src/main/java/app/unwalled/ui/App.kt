@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
@@ -42,6 +44,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -95,7 +98,11 @@ enum class Tab(val label: String) {
 
 private sealed interface LoadState {
     data object Loading : LoadState
-    data class Ready(val tracks: List<Track>) : LoadState
+    data class Ready(
+        val tracks: List<Track>,
+        val continuation: String? = null,
+        val loadingMore: Boolean = false,
+    ) : LoadState
     data class Failed(val message: String) : LoadState
 }
 
@@ -132,12 +139,35 @@ fun UnwalledRoot(
         scope.launch {
             trending = try {
                 // DS-confirmed query from the Linux app; do not change.
-                val tracks = withContext(Dispatchers.IO) {
-                    Innertube.search("trending music hits")
+                val page = withContext(Dispatchers.IO) {
+                    Innertube.searchPage("trending music hits", Innertube.SearchMode.SONGS)
                 }
-                LoadState.Ready(tracks)
+                LoadState.Ready(page.tracks, page.continuation)
             } catch (e: Exception) {
                 LoadState.Failed(e.message ?: "trending took a nap")
+            }
+        }
+    }
+
+    fun loadMoreTrending() {
+        val current = trending as? LoadState.Ready ?: return
+        val token = current.continuation ?: return
+        if (current.loadingMore) return
+        trending = current.copy(loadingMore = true)
+        scope.launch {
+            trending = try {
+                val page = withContext(Dispatchers.IO) {
+                    Innertube.searchPage("", Innertube.SearchMode.SONGS, token)
+                }
+                val seen = current.tracks.map { it.videoId }.toSet()
+                current.copy(
+                    tracks = current.tracks + page.tracks.filter { it.videoId !in seen },
+                    continuation = page.continuation,
+                    loadingMore = false,
+                )
+            } catch (e: Exception) {
+                bannerError = "load more tripped. (${e.message})"
+                current.copy(loadingMore = false)
             }
         }
     }
@@ -263,6 +293,7 @@ fun UnwalledRoot(
                     libState = libState,
                     currentVideoId = playerState.current?.videoId,
                     onRetry = { loadTrending() },
+                    onLoadMore = { loadMoreTrending() },
                     onPlay = { tracks, index -> controller.playQueue(tracks, index) },
                     onDownload = { download(it) },
                     onToggleFavorite = { library.toggleFavorite(it) },
@@ -361,6 +392,7 @@ private fun HomeTab(
     libState: LibraryState,
     currentVideoId: String?,
     onRetry: () -> Unit,
+    onLoadMore: () -> Unit,
     onPlay: (List<Track>, Int) -> Unit,
     onDownload: (Track) -> Unit,
     onToggleFavorite: (Track) -> Unit,
@@ -368,7 +400,106 @@ private fun HomeTab(
     onAddToQueue: (Track) -> Unit,
     onAddToPlaylist: (Track) -> Unit,
 ) {
+    // Browse-by-category: tap a chip, get a full paginated list.
+    val scope = rememberCoroutineScope()
+    var browseTitle by remember { mutableStateOf<String?>(null) }
+    var browse by remember { mutableStateOf<LoadState?>(null) }
+    var browseQuery by remember { mutableStateOf("") }
+
+    fun openCategory(title: String, query: String) {
+        browseTitle = title
+        browseQuery = query
+        browse = LoadState.Loading
+        scope.launch {
+            browse = try {
+                val page = withContext(Dispatchers.IO) {
+                    Innertube.searchPage(query, Innertube.SearchMode.SONGS)
+                }
+                LoadState.Ready(page.tracks, page.continuation)
+            } catch (e: Exception) {
+                LoadState.Failed(e.message ?: "that category wandered off")
+            }
+        }
+    }
+
+    fun loadMoreBrowse() {
+        val current = browse as? LoadState.Ready ?: return
+        val token = current.continuation ?: return
+        if (current.loadingMore) return
+        browse = current.copy(loadingMore = true)
+        scope.launch {
+            browse = try {
+                val page = withContext(Dispatchers.IO) {
+                    Innertube.searchPage("", Innertube.SearchMode.SONGS, token)
+                }
+                val seen = current.tracks.map { it.videoId }.toSet()
+                current.copy(
+                    tracks = current.tracks + page.tracks.filter { it.videoId !in seen },
+                    continuation = page.continuation,
+                    loadingMore = false,
+                )
+            } catch (e: Exception) {
+                current.copy(loadingMore = false)
+            }
+        }
+    }
+
+    if (browseTitle != null) {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { browseTitle = null; browse = null }) {
+                    Icon(Icons.Filled.ArrowBack, contentDescription = "back to trending")
+                }
+                Text(
+                    browseTitle!!,
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            }
+            when (val b = browse) {
+                null, LoadState.Loading -> Box(
+                    Modifier.fillMaxSize(), contentAlignment = Alignment.Center,
+                ) { CircularProgressIndicator(color = MaterialTheme.colorScheme.primary) }
+                is LoadState.Failed -> Column(
+                    Modifier.fillMaxSize().padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text("that category wandered off", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        b.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    TextButton(onClick = { openCategory(browseTitle!!, browseQuery) }) {
+                        Text("retry")
+                    }
+                }
+                is LoadState.Ready -> TrackList(
+                    tracks = b.tracks,
+                    libState = libState,
+                    currentVideoId = currentVideoId,
+                    onPlay = { index -> onPlay(b.tracks, index) },
+                    onDownload = onDownload,
+                    onToggleFavorite = onToggleFavorite,
+                    onPlayNext = onPlayNext,
+                    onAddToQueue = onAddToQueue,
+                    onAddToPlaylist = onAddToPlaylist,
+                    hasMore = b.continuation != null,
+                    loadingMore = b.loadingMore,
+                    onLoadMore = { loadMoreBrowse() },
+                )
+            }
+        }
+        return
+    }
+
     Column(Modifier.fillMaxSize()) {
+        CategoryRows(onPick = { title, query -> openCategory(title, query) })
         Text(
             "trending",
             style = MaterialTheme.typography.titleLarge,
@@ -416,11 +547,67 @@ private fun HomeTab(
                 onPlayNext = onPlayNext,
                 onAddToQueue = onAddToQueue,
                 onAddToPlaylist = onAddToPlaylist,
+                hasMore = trending.continuation != null,
+                loadingMore = trending.loadingMore,
+                onLoadMore = onLoadMore,
             )
         }
     }
 }
 
+private val BROWSE_GENRES = listOf(
+    "pop", "bollywood", "rock", "hip hop", "lofi", "jazz", "classical",
+    "edm", "indie", "metal", "r&b", "country", "devotional", "ghazal",
+)
+private val BROWSE_LANGUAGES = listOf(
+    "hindi", "english", "tamil", "telugu", "punjabi", "malayalam",
+    "kannada", "bengali", "marathi", "korean", "spanish", "japanese",
+)
+private val BROWSE_ARTISTS = listOf(
+    "arijit singh", "shreya ghoshal", "a.r. rahman", "anirudh ravichander",
+    "diljit dosanjh", "sidhu moose wala", "taylor swift", "the weeknd",
+    "billie eilish", "ed sheeran", "eminem", "bts",
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CategoryRows(onPick: (String, String) -> Unit) {
+    Column(Modifier.padding(top = 4.dp)) {
+        CategoryRow("style", BROWSE_GENRES) { onPick(it, "$it music hits") }
+        CategoryRow("language", BROWSE_LANGUAGES) { onPick("$it songs", "$it songs hits") }
+        CategoryRow("artists", BROWSE_ARTISTS) { onPick(it, it) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CategoryRow(label: String, items: List<String>, onPick: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 20.dp, end = 10.dp).width(64.dp),
+        )
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(end = 16.dp),
+        ) {
+            items(items) { item ->
+                FilterChip(
+                    selected = false,
+                    onClick = { onPick(item) },
+                    label = { Text(item) },
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SearchTab(
     libState: LibraryState,
@@ -437,8 +624,10 @@ private fun SearchTab(
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<LoadState?>(null) }
+    var mode by remember { mutableStateOf(Innertube.SearchMode.ALL) }
+    var searchedQuery by remember { mutableStateOf("") }
 
-    fun runSearch() {
+    fun runSearch(newMode: Innertube.SearchMode = mode) {
         val q = query.trim()
         if (q.isEmpty()) return
         Track.videoIdFromUrl(q)?.let { id ->
@@ -447,12 +636,37 @@ private fun SearchTab(
                 return
             }
         }
+        searchedQuery = q
         results = LoadState.Loading
         scope.launch {
             results = try {
-                LoadState.Ready(withContext(Dispatchers.IO) { Innertube.search(q) })
+                val page = withContext(Dispatchers.IO) { Innertube.searchPage(q, newMode) }
+                LoadState.Ready(page.tracks, page.continuation)
             } catch (e: Exception) {
                 LoadState.Failed(e.message ?: "search tripped over its own feet")
+            }
+        }
+    }
+
+    fun loadMore() {
+        val current = results as? LoadState.Ready ?: return
+        val token = current.continuation ?: return
+        if (current.loadingMore) return
+        results = current.copy(loadingMore = true)
+        scope.launch {
+            results = try {
+                val page = withContext(Dispatchers.IO) {
+                    Innertube.searchPage("", mode, token)
+                }
+                val seen = current.tracks.map { it.videoId }.toSet()
+                current.copy(
+                    tracks = current.tracks + page.tracks.filter { it.videoId !in seen },
+                    continuation = page.continuation,
+                    loadingMore = false,
+                )
+            } catch (e: Exception) {
+                onError("load more tripped. (${e.message})")
+                current.copy(loadingMore = false)
             }
         }
     }
@@ -464,7 +678,7 @@ private fun SearchTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            placeholder = { Text("search songs, or paste a youtube link") },
+            placeholder = { Text("search youtube, or paste a link") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
                 if (query.isNotEmpty()) {
@@ -478,6 +692,25 @@ private fun SearchTab(
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { runSearch() }),
         )
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for ((m, label) in listOf(
+                Innertube.SearchMode.ALL to "all videos",
+                Innertube.SearchMode.SONGS to "songs",
+                Innertube.SearchMode.VIDEOS to "music videos",
+            )) {
+                FilterChip(
+                    selected = mode == m,
+                    onClick = {
+                        mode = m
+                        if (searchedQuery.isNotEmpty()) runSearch(m)
+                    },
+                    label = { Text(label) },
+                )
+            }
+        }
         when (val r = results) {
             null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
@@ -522,6 +755,9 @@ private fun SearchTab(
                         onPlayNext = onPlayNext,
                         onAddToQueue = onAddToQueue,
                         onAddToPlaylist = onAddToPlaylist,
+                        hasMore = r.continuation != null,
+                        loadingMore = r.loadingMore,
+                        onLoadMore = { loadMore() },
                     )
                 }
             }
@@ -925,6 +1161,9 @@ private fun TrackList(
     onAddToQueue: (Track) -> Unit,
     onAddToPlaylist: (Track) -> Unit,
     onRemove: ((Track) -> Unit)? = null,
+    hasMore: Boolean = false,
+    loadingMore: Boolean = false,
+    onLoadMore: (() -> Unit)? = null,
 ) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         itemsIndexed(tracks, key = { _, t -> t.videoId }) { index, track ->
@@ -940,6 +1179,20 @@ private fun TrackList(
                 onAddToPlaylist = { onAddToPlaylist(track) },
                 onRemove = onRemove?.let { { it(track) } },
             )
+        }
+        if (hasMore && onLoadMore != null) {
+            item(key = "load-more") {
+                Box(
+                    Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (loadingMore) {
+                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    } else {
+                        TextButton(onClick = onLoadMore) { Text("load more") }
+                    }
+                }
+            }
         }
     }
 }

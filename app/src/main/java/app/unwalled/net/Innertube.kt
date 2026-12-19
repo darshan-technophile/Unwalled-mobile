@@ -13,6 +13,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
@@ -154,8 +155,8 @@ object Innertube {
 
     /** Pure extraction; unit tested. */
     fun extractVisitorData(root: JsonObject): String? =
-        (root["responseContext"] as? JsonObject)
-            ?.get("visitorData")?.jsonPrimitive?.contentOrNull
+        ((root["responseContext"] as? JsonObject)
+            ?.get("visitorData") as? JsonPrimitive)?.contentOrNull
             ?.takeIf { it.isNotBlank() }
 
     private fun post(client: Client, endpoint: String, body: JsonObject): JsonObject {
@@ -199,21 +200,102 @@ object Innertube {
 
     // ---------------------------------------------------------------- search
 
-    /** Blocking; call from IO dispatcher. */
+    /**
+     * Search flavours. ALL is regular YouTube search (WEB client): every
+     * video, not just music. SONGS / VIDEOS are YouTube Music's own
+     * filters (WEB_REMIX + params). Probed 2026-12-19: a plain WEB_REMIX
+     * search returns ~13 mixed results with no continuation, which felt
+     * like a handful; filtered searches return 20 a page and paginate,
+     * WEB returns ~20 videos a page and paginates.
+     */
+    enum class SearchMode { ALL, SONGS, VIDEOS }
+
+    data class SearchPage(val tracks: List<Track>, val continuation: String?)
+
+    // YouTube Music search filter params (songs / videos), as shipped in
+    // music.youtube.com search URLs.
+    private const val PARAMS_SONGS = "EgWKAQIIAWoMEA4QChADEAQQCRAFEAo="
+    private const val PARAMS_VIDEOS = "EgWKAQIQAWoMEA4QChADEAQQCRAFEAo="
+
+    /**
+     * One page of search results. Pass the previous page's continuation
+     * token to get the next page (query is ignored then; the token
+     * carries it). Blocking; call from IO dispatcher.
+     */
+    fun searchPage(
+        query: String,
+        mode: SearchMode,
+        continuation: String? = null,
+    ): SearchPage {
+        val client = if (mode == SearchMode.ALL) web else webRemix
+        val body = buildJsonObject {
+            put("context", context(client))
+            if (continuation != null) {
+                put("continuation", continuation)
+            } else {
+                put("query", query)
+                when (mode) {
+                    SearchMode.SONGS -> put("params", PARAMS_SONGS)
+                    SearchMode.VIDEOS -> put("params", PARAMS_VIDEOS)
+                    SearchMode.ALL -> Unit
+                }
+            }
+        }
+        val root = post(client, "search", body)
+        return SearchPage(parseSearchResults(root), extractContinuation(root))
+    }
+
+    /**
+     * Next-page token, wherever this client hides it: WEB_REMIX puts it
+     * in musicShelfRenderer continuations (nextContinuationData), WEB in
+     * a continuationItemRenderer's continuationCommand. Pure; unit tested.
+     */
+    fun extractContinuation(root: JsonElement): String? {
+        var found: String? = null
+        fun walk(el: JsonElement) {
+            if (found != null) return
+            when (el) {
+                is JsonObject -> {
+                    ((el["nextContinuationData"] as? JsonObject)
+                        ?.get("continuation") as? JsonPrimitive)?.contentOrNull
+                        ?.takeIf { it.isNotBlank() }?.let { found = it; return }
+                    (el["continuationItemRenderer"] as? JsonObject)?.let { item ->
+                        fun hunt(e: JsonElement) {
+                            if (found != null) return
+                            when (e) {
+                                is JsonObject -> {
+                                    ((e["continuationCommand"] as? JsonObject)
+                                        ?.get("token") as? JsonPrimitive)?.contentOrNull
+                                        ?.takeIf { it.isNotBlank() }?.let { found = it; return }
+                                    e.values.forEach(::hunt)
+                                }
+                                is JsonArray -> e.forEach(::hunt)
+                                else -> Unit
+                            }
+                        }
+                        hunt(item)
+                        if (found != null) return
+                    }
+                    el.values.forEach(::walk)
+                }
+                is JsonArray -> el.forEach(::walk)
+                else -> Unit
+            }
+        }
+        walk(root)
+        return found
+    }
+
+    /** Blocking; call from IO dispatcher. Songs-first, for matching. */
     fun search(query: String, limit: Int = 30): List<Track> {
         val errors = mutableListOf<String>()
-        for (client in listOf(webRemix, web)) {
+        for (mode in listOf(SearchMode.SONGS, SearchMode.ALL)) {
             try {
-                val body = buildJsonObject {
-                    put("context", context(client))
-                    put("query", query)
-                }
-                val root = post(client, "search", body)
-                val tracks = parseSearchResults(root).take(limit)
+                val tracks = searchPage(query, mode).tracks.take(limit)
                 if (tracks.isNotEmpty()) return tracks
-                errors += "${client.clientName}: no results parsed"
+                errors += "$mode: no results parsed"
             } catch (e: Exception) {
-                errors += "${client.clientName}: ${e.message}"
+                errors += "$mode: ${e.message}"
             }
         }
         throw ResolveException("search face-planted. (${errors.joinToString("; ")})")
@@ -346,16 +428,16 @@ object Innertube {
     }
 
     private fun findVideoId(r: JsonObject): String? {
-        r["videoId"]?.jsonPrimitive?.contentOrNull?.let { return it }
-        (r["playlistItemData"] as? JsonObject)?.get("videoId")
-            ?.jsonPrimitive?.contentOrNull?.let { return it }
+        (r["videoId"] as? JsonPrimitive)?.contentOrNull?.let { return it }
+        ((r["playlistItemData"] as? JsonObject)?.get("videoId") as? JsonPrimitive)
+            ?.contentOrNull?.let { return it }
         // navigationEndpoint.watchEndpoint.videoId anywhere shallow
         fun search(el: JsonElement, depth: Int): String? {
             if (depth > 6) return null
             return when (el) {
                 is JsonObject -> {
-                    (el["watchEndpoint"] as? JsonObject)?.get("videoId")
-                        ?.jsonPrimitive?.contentOrNull?.let { return it }
+                    ((el["watchEndpoint"] as? JsonObject)?.get("videoId") as? JsonPrimitive)
+                        ?.contentOrNull?.let { return it }
                     el.values.firstNotNullOfOrNull { search(it, depth + 1) }
                 }
                 is JsonArray -> el.firstNotNullOfOrNull { search(it, depth + 1) }
@@ -375,16 +457,16 @@ object Innertube {
     private fun flexRuns(textObj: JsonObject?): List<String> {
         val runs = textObj?.get("runs") as? JsonArray ?: return emptyList()
         return runs.mapNotNull {
-            (it as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull?.trim()
+            ((it as? JsonObject)?.get("text") as? JsonPrimitive)?.contentOrNull?.trim()
         }.filter { it.isNotEmpty() }
     }
 
     private fun runsText(el: JsonElement?): String? {
         val obj = el as? JsonObject ?: return null
-        obj["simpleText"]?.jsonPrimitive?.contentOrNull?.let { return it }
+        (obj["simpleText"] as? JsonPrimitive)?.contentOrNull?.let { return it }
         val runs = obj["runs"] as? JsonArray ?: return null
         val joined = runs.mapNotNull {
-            (it as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull
+            ((it as? JsonObject)?.get("text") as? JsonPrimitive)?.contentOrNull
         }.joinToString("")
         return joined.ifBlank { null }
     }
@@ -395,8 +477,8 @@ object Innertube {
             if (depth > 8) return
             when (el) {
                 is JsonObject -> {
-                    val url = el["url"]?.jsonPrimitive?.contentOrNull
-                    val w = el["width"]?.jsonPrimitive?.intOrNull ?: 0
+                    val url = (el["url"] as? JsonPrimitive)?.contentOrNull
+                    val w = (el["width"] as? JsonPrimitive)?.intOrNull ?: 0
                     if (url != null && (url.contains("ytimg") || url.contains("googleusercontent"))) {
                         if (best == null || w > best!!.first) best = w to url
                     }

@@ -16,8 +16,11 @@ from them; every dependency is Apache-2.0 (see `THIRD_PARTY.md`).
 
 ## features
 
-- **trending first** — home opens on trending tracks, same as desktop
-- **search and stream** — search YouTube Music or paste a YouTube link
+- **trending first** — home opens on trending tracks, same as desktop,
+  with browse chips for style, language and artists up top
+- **search and stream** — search all of YouTube (regular videos too),
+  or narrow to songs / music videos; load-more paging everywhere, no
+  handful-of-results nonsense. Paste a YouTube link
   (links open in the app too), play full tracks in the background with
   lock-screen / notification controls
 - **queue** — play next, add to queue, shuffle, repeat, sleep timer,
