@@ -1,0 +1,12 @@
+.toolchain/
+artifacts/
+__pycache__/
+.gradle/
+build/
+app/build/
+local.properties
+*.apk
+*.aab
+keystore.properties
+*.keystore
+*.jks
