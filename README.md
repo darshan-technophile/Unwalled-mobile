@@ -35,7 +35,9 @@ https://github.com/darshan-technophile/Unwalled-mobile/releases
   autoplay related songs when the queue ends
 - **downloads are real files** — saved to `Music/Unwalled` as
   `Title [videoid].m4a`, visible to every other player, survive
-  uninstall, play offline with the local file preferred
+  uninstall, play offline with the local file preferred. Drop your
+  own .mp3s (or any audio) into `Music/Unwalled` and they show up in
+  downloads too — no renaming needed
 - **a real 5-band equalizer** — 60/230/910/3600/14000 Hz via the Android
   Equalizer effect on the playback session; if a device refuses the
   effect, the panel says so instead of pretending

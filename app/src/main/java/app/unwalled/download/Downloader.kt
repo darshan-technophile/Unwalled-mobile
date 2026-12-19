@@ -157,8 +157,11 @@ class Downloader(
 
     /**
      * Adopt files already sitting in Music/Unwalled (e.g. after reinstall,
-     * or copied over from desktop) into the downloads index. Filename
-     * carries the video id: `Title [videoid].m4a`. Android 10+ only;
+     * copied over from desktop, or plain .mp3s dropped in by hand) into
+     * the downloads index. Our own downloads carry the video id in the
+     * filename (`Title [videoid].m4a`); files without one get a stable
+     * synthetic `local-<mediastore id>` id and play straight from disk.
+     * Android 10+ only;
      * querying our own published media needs no permission on most
      * devices, and any failure is silent (index just stays as-is).
      */
@@ -166,6 +169,7 @@ class Downloader(
         if (Build.VERSION.SDK_INT < 29) return@withContext
         try {
             val known = library.state.value.downloads.map { it.track.videoId }.toSet()
+            val knownUris = library.state.value.downloads.map { it.contentUri }.toSet()
             val projection = arrayOf(
                 MediaStore.Audio.Media._ID,
                 MediaStore.Audio.Media.DISPLAY_NAME,
@@ -190,14 +194,17 @@ class Downloader(
                 val idPattern = Regex("""\[([A-Za-z0-9_-]{6,20})]\.[^.]+$""")
                 while (cursor.moveToNext()) {
                     val filename = cursor.getString(nameCol) ?: continue
-                    val videoId = idPattern.find(filename)?.groupValues?.get(1) ?: continue
+                    val mediaId = cursor.getLong(idCol)
+                    val videoId = idPattern.find(filename)?.groupValues?.get(1)
+                        ?: "local-$mediaId"
                     if (videoId in known) continue
                     val uri = Uri.withAppendedPath(
                         MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                        cursor.getLong(idCol).toString(),
+                        mediaId.toString(),
                     )
+                    if (uri.toString() in knownUris) continue
                     var title = cursor.getString(titleCol)?.takeIf { it.isNotBlank() }
-                        ?: filename.substringBefore(" [")
+                        ?: filename.substringBefore(" [").substringBeforeLast('.')
                     title = title.replace(Regex("""\s*\[[A-Za-z0-9_-]{6,20}]$"""), "").trim()
                     var artist = cursor.getString(artistCol)
                         ?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: ""

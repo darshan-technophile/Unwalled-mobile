@@ -38,6 +38,7 @@ class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private var player: ExoPlayer? = null
     private var equalizer: Equalizer? = null
+    private val retriedTracks = mutableSetOf<String>()
 
     override fun onCreate() {
         super.onCreate()
@@ -79,6 +80,22 @@ class PlaybackService : MediaSessionService() {
 
         exoPlayer.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
+                // Stream URL rejected mid-play (403/expired): drop the
+                // cached resolve and retry this track once at the same
+                // position through the full client rotation.
+                val item = exoPlayer.currentMediaItem
+                val uri = item?.localConfiguration?.uri
+                if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
+                    uri?.scheme == "unwalled" && item.mediaId !in retriedTracks
+                ) {
+                    retriedTracks += item.mediaId
+                    Innertube.invalidate(item.mediaId)
+                    val pos = exoPlayer.currentPosition.coerceAtLeast(0)
+                    exoPlayer.seekTo(exoPlayer.currentMediaItemIndex, pos)
+                    exoPlayer.prepare()
+                    exoPlayer.play()
+                    return
+                }
                 val cause = generateSequence(error as Throwable?) { it.cause }
                     .mapNotNull { it.message }
                     .distinct()

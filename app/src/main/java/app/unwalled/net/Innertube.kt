@@ -126,8 +126,32 @@ object Innertube {
         clientIdHeader = "21",
     )
 
+    // Probed 2026-12-19 from a non-walled connection: VISIONOS,
+    // ANDROID_VR (both versions) and IOS return direct audio URLs with
+    // ranged GET 206. IOS_MUSIC / ANDROID_CREATOR / ANDROID_MUSIC
+    // returned LOGIN_REQUIRED ("Please sign in"), TVHTML5/MWEB
+    // UNPLAYABLE, embedded players 403/ERROR — so IOS joins the
+    // rotation and the dead ends stay out. ANDROID_MUSIC/WEB_REMIX
+    // remain as last resorts; acceptance varies by network.
+    private val ios = Client(
+        clientName = "IOS",
+        clientVersion = "20.11.6",
+        userAgent = "com.google.ios.youtube/20.11.6 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X; en_US)",
+        extra = mapOf(
+            "deviceMake" to "Apple",
+            "deviceModel" to "iPhone16,2",
+            "osName" to "iOS",
+            "osVersion" to "18.3.2.22D82",
+        ),
+        clientIdHeader = "5",
+    )
+    private val androidVrNew = androidVr.copy(
+        clientVersion = "1.65.10",
+        userAgent = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/132.0.6808.3)",
+    )
+
     private val playerClients =
-        listOf(visionOs, androidVr, androidMusic, webRemix)
+        listOf(visionOs, androidVrNew, ios, androidVr, webRemix, androidMusic)
 
     class ResolveException(message: String) : IOException(message)
 
@@ -515,18 +539,37 @@ object Innertube {
             }
         }
         val errors = mutableListOf<String>()
-        for (client in playerClients) {
-            try {
-                val info = resolveWith(client, videoId)
-                streamCache[videoId] = CachedStream(info, System.currentTimeMillis())
-                return info
-            } catch (e: Exception) {
-                errors += "${client.clientName}: ${e.message}"
+        for (attempt in 0..1) {
+            for (client in playerClients) {
+                try {
+                    val info = resolveWith(client, videoId)
+                    streamCache[videoId] = CachedStream(info, System.currentTimeMillis())
+                    return info
+                } catch (e: Exception) {
+                    errors += "${client.clientName}: ${e.message}"
+                }
             }
+            // Whole rotation walled: the session visitorData may be
+            // stale/flagged. Drop it, prime a fresh one, retry once.
+            if (attempt == 0 && errors.any { "LOGIN_REQUIRED" in it }) {
+                visitorData = null
+                try {
+                    search("trending music hits", limit = 1)
+                } catch (_: Exception) {
+                }
+                if (visitorData == null) break
+            } else break
         }
         throw ResolveException(
             "youtube said no. rude. (" + errors.joinToString("; ") + ")"
         )
+    }
+
+    /** Drop a cached stream (e.g. its URL 403'd mid-play) so the next
+     *  resolve mints a fresh one through the full client rotation. */
+    @Synchronized
+    fun invalidate(videoId: String) {
+        streamCache.remove(videoId)
     }
 
     private fun resolveWith(client: Client, videoId: String): StreamInfo {
