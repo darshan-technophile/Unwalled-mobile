@@ -73,21 +73,6 @@ Test on a device/emulator over ADB:
 ./test-adb.sh
 ```
 
-## honest limitations
-
-- Unofficial YouTube client: stream resolution can break when YouTube
-  changes its clients, and use may violate YouTube's Terms of Service.
-  Datacenter/VPN IPs get bot-checked (`LOGIN_REQUIRED`) far more often
-  than home/mobile connections — probed 2026-12-18, even a
-  BotGuard-minted PO token does not lift a hard datacenter bot check,
-  so the app does not mint one; it does send the session
-  `visitorData`, which stream resolution requires. See
-  `RESOLVER_SMOKE.md`.
-- No account, so no YouTube Music library sync, no Premium bitrates.
-- Downloads are `.m4a` (or `.webm`/opus when that's all a track
-  offers) — no MP3 transcoding without ffmpeg.
-- Android Auto, casting, and scrobbling are not in v1.
-
 ## credit
 
 Made by **Darshan** — Instagram [@darsh.ml](https://www.instagram.com/darsh.ml/),
