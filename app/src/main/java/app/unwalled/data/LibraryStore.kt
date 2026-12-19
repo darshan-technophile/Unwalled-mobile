@@ -75,6 +75,18 @@ class LibraryStore(context: Context) {
         return playlist
     }
 
+    /** Create a playlist pre-filled (import). Dedupes by videoId, keeps order. */
+    fun createPlaylistWithTracks(name: String, tracks: List<Track>): Playlist {
+        val deduped = tracks.distinctBy { it.videoId }
+        val playlist = Playlist(
+            UUID.randomUUID().toString(),
+            name.trim().ifBlank { "imported playlist" },
+            deduped,
+        )
+        update { it.copy(playlists = it.playlists + playlist) }
+        return playlist
+    }
+
     fun deletePlaylist(id: String) = update { s ->
         s.copy(playlists = s.playlists.filterNot { it.id == id })
     }

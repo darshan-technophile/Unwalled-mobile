@@ -26,12 +26,18 @@ from them; every dependency is Apache-2.0 (see `THIRD_PARTY.md`).
   `Title [videoid].m4a`, visible to every other player, survive
   uninstall, play offline with the local file preferred
 - **a real 5-band equalizer** — 60/230/910/3600/14000 Hz via the Android
-  Equalizer effect on the playback session; the panel reports honestly
-  if a device refuses the effect
-- **synced lyrics** — from LRCLIB, tap a line to jump to it; no match is
-  reported honestly, never faked
+  Equalizer effect on the playback session; if a device refuses the
+  effect, the panel says so instead of pretending
+- **synced lyrics** — from LRCLIB, tap a line to jump to it; no match?
+  hum along, you know the words. (never faked)
 - **playlists, favorites, history** — stored on-device only, clean
   empty state on first run
+- **playlist import** — paste a public Spotify, Apple Music or YouTube
+  playlist link, or upload a JSON/CSV file (Exportify CSV, Spotify
+  data-export JSON, generic title+artist JSON/CSV, M3U, or plain
+  `artist - title` lines). Tracks are matched on YouTube with progress
+  shown; anything that doesn't match gets named in a ghost list instead
+  of vanishing. Max 200 tracks per import
 - **sponsorblock** — optional skipping of sponsor/intro/outro segments
 - **light and dark** — Ultraviolet: lavender by day, violet-black by
   night, bottom tab bar and compact player
@@ -53,9 +59,6 @@ so music survives the lock screen and other apps.
 ## build
 
 Needs JDK 17 and the Android SDK (platform 35, build-tools 35).
-Note: `gradle/wrapper/gradle-wrapper.jar` is not in this repo yet —
-run `gradle wrapper` once (or open in Android Studio) to regenerate it
-before using `./gradlew`.
 A user-space toolchain can live in `.toolchain/` (gitignored):
 
 ```bash

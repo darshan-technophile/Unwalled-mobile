@@ -77,7 +77,7 @@ plus extra player-client probes (`tools/resolver_probe2.py` and follow-ups):
 - Player IOS / ANDROID / TVHTML5_SIMPLY_EMBEDDED_PLAYER: HTTP 400
   FAILED_PRECONDITION / 403 — removed from the app's client rotation.
 - Adding `visitorData` from the search response did not change the result.
-- On-device (emulator, same egress IP) the app shows the honest banner:
+- On-device (emulator, same egress IP) the app shows the error banner:
   "could not resolve stream for fTKqtvXjkvo — VISIONOS: LOGIN_REQUIRED: …".
 
 Conclusion: the wall is IP reputation, not client identity. Streaming and
@@ -150,6 +150,6 @@ TTL 43200s) → mint videoId-bound PO token (116 chars).
    search. (Earlier "visitorData didn't help" probe lacked
    playbackContext and/or ran on the walled IP.)
 3. Emulator streaming/download still cannot be proven from the
-   InstaBox IP — expected honest `LOGIN_REQUIRED` banner there.
+   InstaBox IP — expected `LOGIN_REQUIRED` error banner there.
    The decisive test remains DS's phone on a home/mobile
    connection. Nothing here changes local/downloaded playback.

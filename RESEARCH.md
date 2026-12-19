@@ -197,7 +197,7 @@ trending-first home, real-file downloads (user-visible files, not opaque cache),
   (Better Lyrics, LRCLIB, KuGou, YT captions), each toggleable; romanization line;
   10-band EQ + AutoEq (we ship 5-band, same idea smaller); backup/restore + import
   from other apps (Metrolist backup, Spotify/Apple/Deezer/Tidal playlist import);
-  play-history stats/recap computed on-device; honest privacy listing of every
+  play-history stats/recap computed on-device; straightforward privacy listing of every
   network call.
 - **Avoid:** GPL code; casting-to-everything and Listen Together scope for v1;
   transcoding to FLAC/WAV (fake lossless — never upsample/pretend; ship the real

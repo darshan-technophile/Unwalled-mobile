@@ -471,7 +471,7 @@ private fun LyricsPanel(track: Track, positionMs: Long, onSeek: (Long) -> Unit) 
             modifier = Modifier.size(24.dp),
         )
         lyrics == null -> Text(
-            "no lyrics found for this song on lrclib.\nthat's the honest answer — nothing faked.",
+            "no lyrics for this one. hum along, you know the words.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

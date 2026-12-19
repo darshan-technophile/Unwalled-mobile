@@ -14,7 +14,7 @@ import kotlinx.serialization.json.longOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-/** Synced lyrics from LRCLIB (free, no key). Honest no-match: returns null. */
+/** Synced lyrics from LRCLIB (free, no key). No match returns null — no made-up lyrics, ever. */
 object Lrclib {
 
     data class Line(val atMs: Long, val text: String)
@@ -26,7 +26,7 @@ object Lrclib {
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
 
-    private const val UA = "Unwalled/0.1 (Android; https://github.com/darshan-technophile/unwalled)"
+    private const val UA = "Unwalled/0.1 (Android; https://github.com/darshan-technophile/Unwalled-mobile)"
 
     /** Blocking; call from IO dispatcher. Null means genuinely no match. */
     fun fetch(track: Track): Lyrics? {

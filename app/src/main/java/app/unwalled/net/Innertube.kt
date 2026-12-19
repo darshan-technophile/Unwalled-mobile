@@ -29,7 +29,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
  * fallback. Stream resolution tries several player clients in order —
  * acceptance changes over time and by IP reputation, so no single client is
  * trusted. Every failure carries the real playability reason so the UI can
- * show an honest error instead of a spinner forever.
+ * show what actually happened instead of a spinner forever.
  */
 object Innertube {
 
@@ -216,7 +216,7 @@ object Innertube {
                 errors += "${client.clientName}: ${e.message}"
             }
         }
-        throw ResolveException("search failed (${errors.joinToString("; ")})")
+        throw ResolveException("search face-planted. (${errors.joinToString("; ")})")
     }
 
     /** Related tracks for autoplay/radio. Best-effort: empty on failure. */
@@ -233,6 +233,56 @@ object Innertube {
         } catch (_: Exception) {
             emptyList()
         }
+    }
+
+    /**
+     * Public YouTube / YouTube Music playlist via browse VL{id}.
+     * Returns (playlist title, tracks). Blocking; IO dispatcher.
+     * Probed 2026-12-19: WEB_REMIX on www.youtube.com returns the full
+     * track list as musicResponsiveListItemRenderer items.
+     */
+    fun playlist(playlistId: String): Pair<String, List<Track>> {
+        val browseId = if (playlistId.startsWith("VL")) playlistId else "VL$playlistId"
+        val errors = mutableListOf<String>()
+        for (client in listOf(webRemix, web)) {
+            try {
+                val body = buildJsonObject {
+                    put("context", context(client))
+                    put("browseId", browseId)
+                }
+                val root = post(client, "browse", body)
+                val tracks = parseSearchResults(root)
+                if (tracks.isNotEmpty()) return playlistTitle(root) to tracks
+                errors += "${client.clientName}: no tracks parsed"
+            } catch (e: Exception) {
+                errors += "${client.clientName}: ${e.message}"
+            }
+        }
+        throw ResolveException("that playlist is playing hard to get. (${errors.joinToString("; ")})")
+    }
+
+    /** Playlist title from a browse header renderer, best-effort. Pure-ish. */
+    fun playlistTitle(root: JsonElement): String {
+        var found: String? = null
+        fun walk(el: JsonElement, depth: Int) {
+            if (found != null || depth > 10) return
+            when (el) {
+                is JsonObject -> {
+                    for ((key, value) in el) {
+                        if (key.contains("Header") && value is JsonObject) {
+                            runsText(value["title"])?.takeIf { it.isNotBlank() }
+                                ?.let { found = it; return }
+                        }
+                        walk(value, depth + 1)
+                        if (found != null) return
+                    }
+                }
+                is JsonArray -> el.forEach { walk(it, depth + 1) }
+                else -> Unit
+            }
+        }
+        walk(root, 0)
+        return found?.trim().orEmpty()
     }
 
     /** Walk the response tree collecting every renderer that carries a video. */
@@ -393,7 +443,7 @@ object Innertube {
             }
         }
         throw ResolveException(
-            "could not resolve stream for $videoId — " + errors.joinToString("; ")
+            "youtube said no. rude. (" + errors.joinToString("; ") + ")"
         )
     }
 

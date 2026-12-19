@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -67,6 +68,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -131,7 +137,7 @@ fun UnwalledRoot(
                 }
                 LoadState.Ready(tracks)
             } catch (e: Exception) {
-                LoadState.Failed(e.message ?: "trending failed")
+                LoadState.Failed(e.message ?: "trending took a nap")
             }
         }
     }
@@ -151,7 +157,7 @@ fun UnwalledRoot(
             try {
                 downloader.download(track)
             } catch (e: Exception) {
-                bannerError = "download failed: ${e.message}"
+                bannerError = "download face-planted. (${e.message})"
             }
         }
     }
@@ -277,6 +283,7 @@ fun UnwalledRoot(
                     onError = { bannerError = it },
                 )
                 Tab.LIBRARY -> LibraryTab(
+                    library = library,
                     libState = libState,
                     currentVideoId = playerState.current?.videoId,
                     onPlay = { tracks, index -> controller.playQueue(tracks, index) },
@@ -301,7 +308,7 @@ fun UnwalledRoot(
                             try {
                                 downloader.delete(record)
                             } catch (e: Exception) {
-                                bannerError = "delete failed: ${e.message}"
+                                bannerError = "that file refuses to leave. (${e.message})"
                             }
                         }
                     },
@@ -378,7 +385,7 @@ private fun HomeTab(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text("couldn't load trending", style = MaterialTheme.typography.titleMedium)
+                Text("trending is playing hide and seek", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 Text(
                     trending.message,
@@ -445,7 +452,7 @@ private fun SearchTab(
             results = try {
                 LoadState.Ready(withContext(Dispatchers.IO) { Innertube.search(q) })
             } catch (e: Exception) {
-                LoadState.Failed(e.message ?: "search failed")
+                LoadState.Failed(e.message ?: "search tripped over its own feet")
             }
         }
     }
@@ -489,7 +496,7 @@ private fun SearchTab(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text("search failed", style = MaterialTheme.typography.titleMedium)
+                Text("search tripped over its own feet", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 Text(
                     r.message,
@@ -524,6 +531,7 @@ private fun SearchTab(
 
 @Composable
 private fun LibraryTab(
+    library: LibraryStore,
     libState: LibraryState,
     currentVideoId: String?,
     onPlay: (List<Track>, Int) -> Unit,
@@ -538,6 +546,7 @@ private fun LibraryTab(
     onClearHistory: () -> Unit,
 ) {
     var showCreate by remember { mutableStateOf(false) }
+    var showImport by remember { mutableStateOf(false) }
     var openPlaylistId by remember { mutableStateOf<String?>(null) }
     val openPlaylist = libState.playlists.firstOrNull { it.id == openPlaylistId }
 
@@ -605,6 +614,10 @@ private fun LibraryTab(
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f),
                 )
+                TextButton(onClick = { showImport = true }) {
+                    Icon(Icons.Filled.Download, contentDescription = null)
+                    Text("import")
+                }
                 TextButton(onClick = { showCreate = true }) {
                     Icon(Icons.Filled.Add, contentDescription = null)
                     Text("new")
@@ -700,6 +713,13 @@ private fun LibraryTab(
                 )
             }
         }
+    }
+
+    if (showImport) {
+        ImportPlaylistSheet(
+            library = library,
+            onDismiss = { showImport = false },
+        )
     }
 
     if (showCreate) {
@@ -1120,10 +1140,12 @@ private fun SettingsSheet(
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             Spacer(Modifier.height(16.dp))
             Text(
-                "unwalled — music without paywalls.\nno ads, no account. downloads are real files in music/unwalled.\n\nmade by darshan · @darsh.ml · github.com/darshan-technophile",
+                "unwalled — music without paywalls.\nno ads, no account. downloads are real files in music/unwalled.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.height(12.dp))
+            CreditLine()
         }
     }
 }
@@ -1150,5 +1172,51 @@ private fun SettingRow(
             )
         }
         Switch(checked = checked, onCheckedChange = onChecked)
+    }
+}
+
+@Composable
+private fun CreditLine() {
+    val uriHandler = LocalUriHandler.current
+    val accent = MaterialTheme.colorScheme.primary
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val linkStyle = SpanStyle(color = accent, textDecoration = TextDecoration.Underline)
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            "made by darshan",
+            style = MaterialTheme.typography.bodySmall,
+            color = muted,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            buildAnnotatedString { withStyle(linkStyle) { append("@darsh.ml") } },
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .clickable {
+                    runCatching { uriHandler.openUri("https://www.instagram.com/darsh.ml/") }
+                }
+                .padding(vertical = 14.dp),
+        )
+        Text(
+            " · ",
+            style = MaterialTheme.typography.bodySmall,
+            color = muted,
+        )
+        Text(
+            buildAnnotatedString {
+                withStyle(linkStyle) { append("github.com/darshan-technophile") }
+            },
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .clickable {
+                    runCatching {
+                        uriHandler.openUri("https://github.com/darshan-technophile")
+                    }
+                }
+                .padding(vertical = 14.dp),
+        )
+        }
     }
 }
