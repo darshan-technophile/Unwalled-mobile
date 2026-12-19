@@ -2,12 +2,15 @@ package app.unwalled.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -1417,10 +1421,17 @@ private fun SettingsSheet(
     controller: app.unwalled.playback.PlayerController,
     onDismiss: () -> Unit,
 ) {
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+        ),
+    ) {
         Column(
             Modifier
                 .fillMaxWidth()
+                .fillMaxHeight(0.92f)
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 8.dp)
                 .padding(bottom = 32.dp)
         ) {
@@ -1465,6 +1476,38 @@ private fun SettingsSheet(
                     )
                 },
             )
+
+            Spacer(Modifier.height(12.dp))
+            Text("accent colour", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "ultraviolet is home, the rest are guests",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ACCENTS.forEach { (name, color) ->
+                    val selected = libState.accent == name
+                    Box(
+                        Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(color)
+                            .clickable { library.setAccent(name) }
+                            .padding(3.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (selected) {
+                            Icon(
+                                Icons.Filled.Check,
+                                contentDescription = "$name selected",
+                                tint = androidx.compose.ui.graphics.Color.White,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+            }
 
             Spacer(Modifier.height(20.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
@@ -1548,5 +1591,21 @@ private fun CreditLine() {
                 .padding(vertical = 14.dp),
         )
         }
+        Text(
+            buildAnnotatedString {
+                withStyle(linkStyle) { append("★ leave a star on github") }
+            },
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .clickable {
+                    runCatching {
+                        uriHandler.openUri(
+                            "https://github.com/darshan-technophile/Unwalled-mobile"
+                        )
+                    }
+                }
+                .padding(vertical = 14.dp),
+        )
     }
 }

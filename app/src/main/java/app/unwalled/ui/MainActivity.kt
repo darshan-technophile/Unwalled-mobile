@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
         val library = (application as UnwalledApp).library
         setContent {
             val libState by library.state.collectAsState()
-            UnwalledTheme(darkOverride = libState.darkTheme) {
+            UnwalledTheme(darkOverride = libState.darkTheme, accentName = libState.accent) {
                 if (inPip) {
                     // PiP window: just the video, nothing else.
                     Box(Modifier.fillMaxSize().background(Color.Black)) {
