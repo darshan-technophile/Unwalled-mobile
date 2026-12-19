@@ -45,6 +45,9 @@ https://github.com/darshan-technophile/Unwalled-mobile/releases
   hum along, you know the words. (never faked)
 - **playlists, favorites, history** — stored on-device only, clean
   empty state on first run
+- **folder import** — pick any folder of local files (mp3/m4a/mp4/
+  webm/flac/…) and it becomes a playlist; plain mp4s with no
+  metadata play fine, title from the filename
 - **playlist import** — paste a public Spotify, Apple Music or YouTube
   playlist link, or upload a JSON/CSV file (Exportify CSV, Spotify
   data-export JSON, generic title+artist JSON/CSV, M3U, or plain

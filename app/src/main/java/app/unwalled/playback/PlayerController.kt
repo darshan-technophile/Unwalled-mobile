@@ -231,7 +231,8 @@ class PlayerController(
     }
 
     private fun mediaItemFor(track: Track): MediaItem {
-        val localUri = library.state.value.downloadFor(track.videoId)?.contentUri
+        val localUri = track.localUri
+            ?: library.state.value.downloadFor(track.videoId)?.contentUri
         return MediaItem.Builder()
             .setMediaId(track.videoId)
             .setUri(localUri ?: "unwalled://track/${track.videoId}")

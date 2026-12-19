@@ -178,11 +178,17 @@ class Downloader(
                 MediaStore.Audio.Media.DURATION,
                 MediaStore.Audio.Media.SIZE,
             )
-            context.contentResolver.query(
+            // Audio collection misses plain .mp4s (video collection),
+            // and the folder's case on disk may differ — scan both,
+            // case-insensitively.
+            for (collection in listOf(
                 MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+            )) context.contentResolver.query(
+                collection,
                 projection,
-                "${MediaStore.Audio.Media.RELATIVE_PATH} LIKE ?",
-                arrayOf("Music/Unwalled%"),
+                "LOWER(${MediaStore.Audio.Media.RELATIVE_PATH}) LIKE ?",
+                arrayOf("music/unwalled%"),
                 null,
             )?.use { cursor ->
                 val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
@@ -198,10 +204,7 @@ class Downloader(
                     val videoId = idPattern.find(filename)?.groupValues?.get(1)
                         ?: "local-$mediaId"
                     if (videoId in known) continue
-                    val uri = Uri.withAppendedPath(
-                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                        mediaId.toString(),
-                    )
+                    val uri = Uri.withAppendedPath(collection, mediaId.toString())
                     if (uri.toString() in knownUris) continue
                     var title = cursor.getString(titleCol)?.takeIf { it.isNotBlank() }
                         ?: filename.substringBefore(" [").substringBeforeLast('.')

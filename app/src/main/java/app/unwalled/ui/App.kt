@@ -797,6 +797,34 @@ private fun LibraryTab(
 ) {
     var showCreate by remember { mutableStateOf(false) }
     var showImport by remember { mutableStateOf(false) }
+    var folderStatus by remember { mutableStateOf<String?>(null) }
+    val folderScope = androidx.compose.runtime.rememberCoroutineScope()
+    val folderContext = androidx.compose.ui.platform.LocalContext.current
+    val folderLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        if (treeUri != null) {
+            folderStatus = "scanning folder…"
+            folderScope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        app.unwalled.data.LocalFolder.scan(folderContext, treeUri)
+                    }
+                }
+                folderStatus = result.fold(
+                    onSuccess = { r ->
+                        if (r.tracks.isEmpty()) {
+                            "no audio files in that folder. it tried its best."
+                        } else {
+                            library.createPlaylistWithTracks(r.folderName, r.tracks)
+                            "imported ${r.tracks.size} songs from ${r.folderName}"
+                        }
+                    },
+                    onFailure = { "folder import face-planted. (${it.message})" },
+                )
+            }
+        }
+    }
     var openPlaylistId by remember { mutableStateOf<String?>(null) }
     val openPlaylist = libState.playlists.firstOrNull { it.id == openPlaylistId }
 
@@ -863,15 +891,30 @@ private fun LibraryTab(
                     "playlists",
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f),
+                    maxLines = 1,
                 )
                 TextButton(onClick = { showImport = true }) {
                     Icon(Icons.Filled.Download, contentDescription = null)
                     Text("import")
                 }
+                TextButton(onClick = { folderLauncher.launch(null) }) {
+                    Icon(Icons.Filled.LibraryMusic, contentDescription = null)
+                    Text("folder")
+                }
                 TextButton(onClick = { showCreate = true }) {
                     Icon(Icons.Filled.Add, contentDescription = null)
                     Text("new")
                 }
+            }
+        }
+        if (folderStatus != null) {
+            item {
+                Text(
+                    folderStatus!!,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                )
             }
         }
         if (libState.playlists.isEmpty()) {
@@ -1016,11 +1059,12 @@ private fun DownloadsTab(
                 android.os.Build.VERSION.SDK_INT < 33
         )
     }
+    // Audio permission alone hides plain .mp4s (video collection).
     val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        mediaPermission = granted
-        if (granted) onAdoptExisting()
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        mediaPermission = grants.values.any { it }
+        if (mediaPermission) onAdoptExisting()
     }
     LaunchedEffect(Unit) { onAdoptExisting() }
     Column(Modifier.fillMaxSize()) {
@@ -1055,16 +1099,26 @@ private fun DownloadsTab(
             }
         }
 
+        if (!mediaPermission) {
+            TextButton(
+                onClick = {
+                    permissionLauncher.launch(
+                        arrayOf(
+                            android.Manifest.permission.READ_MEDIA_AUDIO,
+                            android.Manifest.permission.READ_MEDIA_VIDEO,
+                        )
+                    )
+                },
+                modifier = Modifier.padding(horizontal = 12.dp),
+            ) { Text("already have files in music/unwalled? show them") }
+        } else {
+            TextButton(
+                onClick = onAdoptExisting,
+                modifier = Modifier.padding(horizontal = 12.dp),
+            ) { Text("rescan music/unwalled folder") }
+        }
         if (libState.downloads.isEmpty()) {
             EmptyNote("no downloads yet.\ndownloaded songs play offline, even with no signal.")
-            if (!mediaPermission) {
-                TextButton(
-                    onClick = {
-                        permissionLauncher.launch(android.Manifest.permission.READ_MEDIA_AUDIO)
-                    },
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                ) { Text("already have files in music/unwalled? show them") }
-            }
         } else {
             val tracks = libState.downloads.map { it.track }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {

@@ -17,6 +17,8 @@ data class Track(
     val artist: String = "",
     val durationSec: Long = 0,
     val artworkUrl: String? = null,
+    /** Local file (folder import / dropped mp3); plays from disk. */
+    val localUri: String? = null,
 ) {
     val watchUrl: String get() = "https://www.youtube.com/watch?v=$videoId"
 
@@ -26,6 +28,7 @@ data class Track(
         put("artist", artist)
         put("durationSec", durationSec)
         artworkUrl?.let { put("artworkUrl", it) }
+        localUri?.let { put("localUri", it) }
     }
 
     companion object {
@@ -38,6 +41,7 @@ data class Track(
                 artist = o["artist"]?.jsonPrimitive?.contentOrNull ?: "",
                 durationSec = o["durationSec"]?.jsonPrimitive?.longOrNull ?: 0,
                 artworkUrl = o["artworkUrl"]?.jsonPrimitive?.contentOrNull,
+                localUri = o["localUri"]?.jsonPrimitive?.contentOrNull,
             )
         }
 
