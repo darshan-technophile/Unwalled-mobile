@@ -28,6 +28,10 @@ object EmbedPlayer {
 
     var listener: Listener? = null
 
+    /** True while embed mode is driving playback (for PiP on leave). */
+    @Volatile var active: Boolean = false
+    @Volatile var playing: Boolean = false
+
     private var webView: WebView? = null
     private var loadedVideoId: String? = null
     private var pageReady = false
@@ -86,6 +90,8 @@ object EmbedPlayer {
         webView?.evaluateJavascript("seekVideo(${positionMs / 1000.0})", null)
 
     fun stop() {
+        active = false
+        playing = false
         loadedVideoId = null
         webView?.evaluateJavascript("stopVideo()", null)
     }

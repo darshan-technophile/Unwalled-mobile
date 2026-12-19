@@ -69,8 +69,14 @@ class PlayerController(
                 if (!_state.value.embedMode) return
                 when (state) {
                     0 -> onEmbedEnded()
-                    1 -> _state.value = _state.value.copy(isPlaying = true, isBuffering = false)
-                    2 -> _state.value = _state.value.copy(isPlaying = false, isBuffering = false)
+                    1 -> {
+                        EmbedPlayer.playing = true
+                        _state.value = _state.value.copy(isPlaying = true, isBuffering = false)
+                    }
+                    2 -> {
+                        EmbedPlayer.playing = false
+                        _state.value = _state.value.copy(isPlaying = false, isBuffering = false)
+                    }
                     3 -> _state.value = _state.value.copy(isBuffering = true)
                 }
             }
@@ -260,6 +266,7 @@ class PlayerController(
                 durationMs = start.durationSec * 1000L,
                 isBuffering = true,
             )
+            EmbedPlayer.active = true
             EmbedPlayer.view(context)
             EmbedPlayer.load(start.videoId)
             library.addHistory(start)
@@ -502,6 +509,7 @@ class PlayerController(
             positionMs = 0,
             durationMs = track.durationSec * 1000L,
         )
+        EmbedPlayer.active = true
         EmbedPlayer.view(context)
         EmbedPlayer.load(track.videoId)
         loadSponsorSegments(track)
