@@ -1,20 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- original mark: a violet play triangle inside a broken ring (the wall, opened) -->
+<!-- Same mark as Unwalled desktop (src-tauri/icons/icon.svg in the
+     unwalled repo): violet-black tile, four violet sound bars and a
+     lavender play triangle, scaled into the launcher safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- tile -->
     <path
-        android:fillColor="#16121F"
+        android:fillColor="#1B1038"
         android:pathData="M0,0h108v108h-108z" />
     <path
-        android:strokeColor="#8B5CF6"
-        android:strokeWidth="7"
-        android:strokeLineCap="round"
+        android:strokeColor="#7C3AED"
+        android:strokeWidth="1.2"
+        android:strokeAlpha="0.55"
         android:fillColor="@android:color/transparent"
-        android:pathData="M82,38 A34,34 0 1,0 82,70" />
+        android:pathData="M22,5 L86,5 A17,17 0 0,1 103,22 L103,86 A17,17 0 0,1 86,103 L22,103 A17,17 0 0,1 5,86 L5,22 A17,17 0 0,1 22,5 Z" />
+    <!-- sound bars, violet gradient approximated left to right -->
     <path
-        android:fillColor="#C4B5FD"
-        android:pathData="M44,38 L74,54 L44,70 Z" />
+        android:fillColor="#A78BFA"
+        android:pathData="M30.6,48.7 a2.5,2.5 0 0,1 5,0 l0,10.6 a2.5,2.5 0 0,1 -5,0 Z" />
+    <path
+        android:fillColor="#9D7BF8"
+        android:pathData="M39.9,42.5 a2.5,2.5 0 0,1 5,0 l0,23.1 a2.5,2.5 0 0,1 -5,0 Z" />
+    <path
+        android:fillColor="#8B5CF6"
+        android:pathData="M49.3,36.2 a2.5,2.5 0 0,1 5,0 l0,35.6 a2.5,2.5 0 0,1 -5,0 Z" />
+    <path
+        android:fillColor="#7C3AED"
+        android:pathData="M58.7,45.6 a2.5,2.5 0 0,1 5,0 l0,16.9 a2.5,2.5 0 0,1 -5,0 Z" />
+    <!-- play mark -->
+    <path
+        android:fillColor="#EDE9FE"
+        android:pathData="M69.6,43.1 L82.1,54 L69.6,64.9 Z" />
 </vector>

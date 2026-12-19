@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Foreground of the adaptive icon: same sound-bars + play mark as
+     Unwalled desktop (src-tauri/icons/icon.svg), background tile is
+     supplied by the adaptive icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#A78BFA"
+        android:pathData="M30.6,48.7 a2.5,2.5 0 0,1 5,0 l0,10.6 a2.5,2.5 0 0,1 -5,0 Z" />
+    <path
+        android:fillColor="#9D7BF8"
+        android:pathData="M39.9,42.5 a2.5,2.5 0 0,1 5,0 l0,23.1 a2.5,2.5 0 0,1 -5,0 Z" />
+    <path
+        android:fillColor="#8B5CF6"
+        android:pathData="M49.3,36.2 a2.5,2.5 0 0,1 5,0 l0,35.6 a2.5,2.5 0 0,1 -5,0 Z" />
+    <path
+        android:fillColor="#7C3AED"
+        android:pathData="M58.7,45.6 a2.5,2.5 0 0,1 5,0 l0,16.9 a2.5,2.5 0 0,1 -5,0 Z" />
+    <path
+        android:fillColor="#EDE9FE"
+        android:pathData="M69.6,43.1 L82.1,54 L69.6,64.9 Z" />
+</vector>
