@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Lyrics
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
@@ -74,6 +75,8 @@ import app.unwalled.playback.PlaybackService
 import app.unwalled.playback.PlayerController
 import app.unwalled.playback.PlayerUiState
 import app.unwalled.util.TextUtil
+import androidx.compose.ui.viewinterop.AndroidView
+import app.unwalled.playback.EmbedPlayer
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -189,7 +192,30 @@ fun FullPlayerSheet(
                 }
             }
 
-            Box(
+            if (state.embedMode) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(androidx.compose.ui.graphics.Color.Black),
+                ) {
+                    AndroidView(
+                        factory = { ctx ->
+                            EmbedPlayer.view(ctx).also { wv ->
+                                (wv.parent as? android.view.ViewGroup)?.removeView(wv)
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "mini player mode — downloads + eq are taking a nap",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else Box(
                 Modifier
                     .fillMaxWidth(0.82f)
                     .aspectRatio(1f)
@@ -351,6 +377,7 @@ fun FullPlayerSheet(
                     icon = Icons.Filled.Download,
                     label = if (libState.downloadFor(track.videoId) != null) "saved" else "download",
                     active = libState.downloadFor(track.videoId) != null,
+                    enabled = !state.embedMode,
                 ) { onDownload(track) }
                 PanelButton(
                     icon = Icons.Filled.Lyrics,
@@ -361,7 +388,16 @@ fun FullPlayerSheet(
                     icon = Icons.Filled.Equalizer,
                     label = "eq",
                     active = panel == PlayerPanel.EQ,
-                ) { panel = if (panel == PlayerPanel.EQ) PlayerPanel.NONE else PlayerPanel.EQ }
+                    enabled = !state.embedMode,
+                ) {
+                    if (panel == PlayerPanel.EQ) panel = PlayerPanel.NONE
+                    else panel = PlayerPanel.EQ
+                }
+                PanelButton(
+                    icon = Icons.Filled.PictureInPictureAlt,
+                    label = "mini",
+                    active = state.embedMode,
+                ) { controller.setMiniPlayerMode(!state.embedMode) }
                 PanelButton(
                     icon = Icons.Filled.QueueMusic,
                     label = "queue",
@@ -379,7 +415,9 @@ fun FullPlayerSheet(
                     positionMs = state.positionMs,
                     onSeek = { controller.seekTo(it) },
                 )
-                PlayerPanel.EQ -> EqPanel(libState = libState, library = library)
+                PlayerPanel.EQ -> if (!state.embedMode) {
+                    EqPanel(libState = libState, library = library)
+                }
                 PlayerPanel.QUEUE -> QueuePanel(state = state, controller = controller)
             }
         }
@@ -391,27 +429,23 @@ private fun PanelButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     active: Boolean,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val tint = when {
+        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+        active -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .clip(RoundedCornerShape(12.dp))
-            .clickable { onClick() }
+            .clickable(enabled = enabled) { onClick() }
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
-        Icon(
-            icon,
-            contentDescription = label,
-            tint = if (active) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            label,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (active) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Icon(icon, contentDescription = label, tint = tint)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = tint)
     }
 }
 
@@ -656,6 +690,77 @@ private fun QueuePanel(state: PlayerUiState, controller: PlayerController) {
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+
+/**
+ * Floating mini video above the compact player. Hide pops it away
+ * (audio keeps going in the WebView); the little chip brings it back.
+ */
+@Composable
+fun MiniEmbedPlayer(
+    state: PlayerUiState,
+    controller: PlayerController,
+    modifier: Modifier = Modifier,
+) {
+    if (!state.embedMode || state.current == null) return
+    if (!state.embedVisible) {
+        Box(modifier, contentAlignment = Alignment.BottomEnd) {
+            TextButton(
+                onClick = { controller.setEmbedVisible(true) },
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+            ) {
+                Icon(
+                    Icons.Filled.PictureInPictureAlt,
+                    contentDescription = "show mini player",
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "video",
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+        }
+        return
+    }
+    Box(modifier, contentAlignment = Alignment.BottomEnd) {
+        Box(
+            Modifier
+                .width(224.dp)
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(14.dp))
+                .background(androidx.compose.ui.graphics.Color.Black),
+        ) {
+            AndroidView(
+                factory = { ctx ->
+                    EmbedPlayer.view(ctx).also { wv ->
+                        (wv.parent as? android.view.ViewGroup)?.removeView(wv)
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+            IconButton(
+                onClick = { controller.setEmbedVisible(false) },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f)),
+            ) {
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = "hide mini player",
+                    tint = androidx.compose.ui.graphics.Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }

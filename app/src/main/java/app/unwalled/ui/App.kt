@@ -195,6 +195,15 @@ fun UnwalledRoot(
     Scaffold(
         bottomBar = {
             Column {
+                if (!showFullPlayer) {
+                    MiniEmbedPlayer(
+                        state = playerState,
+                        controller = controller,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
                 if (playerState.current != null) {
                     CompactPlayer(
                         state = playerState,
@@ -363,6 +372,7 @@ fun UnwalledRoot(
         SettingsSheet(
             libState = libState,
             library = library,
+            controller = controller,
             onDismiss = { showSettings = false },
         )
     }
@@ -1346,6 +1356,7 @@ private fun PlaylistPickerDialog(
 private fun SettingsSheet(
     libState: LibraryState,
     library: LibraryStore,
+    controller: app.unwalled.playback.PlayerController,
     onDismiss: () -> Unit,
 ) {
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -1363,6 +1374,14 @@ private fun SettingsSheet(
                 subtitle = "skip sponsor / intro / outro segments",
                 checked = libState.sponsorBlock,
                 onChecked = { library.setSponsorBlock(it) },
+            )
+            SettingRow(
+                title = "mini player mode",
+                subtitle = "play the youtube video embed instead of the " +
+                    "resolver — no downloads/eq, but no 403 wall either. " +
+                    "also kicks in automatically when the resolver gets walled",
+                checked = libState.miniPlayerMode,
+                onChecked = { controller.setMiniPlayerMode(it) },
             )
             SettingRow(
                 title = "autoplay",

@@ -51,6 +51,10 @@ https://github.com/darshan-technophile/Unwalled-mobile/releases
   `artist - title` lines). Tracks are matched on YouTube with progress
   shown; anything that doesn't match gets named in a ghost list instead
   of vanishing. Max 200 tracks per import
+- **mini player mode** — the YouTube embed in-app, like the original
+  web app: toggle in settings/player for video, and it kicks in
+  automatically when the resolver gets 403/sign-in walled. Downloads
+  + EQ gray out in this mode; queue/shuffle/repeat/lyrics keep working
 - **sponsorblock** — optional skipping of sponsor/intro/outro segments
 - **light and dark** — Ultraviolet: lavender by day, violet-black by
   night, bottom tab bar and compact player

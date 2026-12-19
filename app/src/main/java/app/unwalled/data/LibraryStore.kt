@@ -29,6 +29,8 @@ data class LibraryState(
     val eqEnabled: Boolean = true,
     val sponsorBlock: Boolean = true,
     val autoplay: Boolean = true,
+    /** Mini-player (YouTube embed) instead of the resolver engine. */
+    val miniPlayerMode: Boolean = false,
     val darkTheme: Boolean? = null, // null = follow system
 ) {
     fun isFavorite(videoId: String) = favorites.any { it.videoId == videoId }
@@ -122,6 +124,7 @@ class LibraryStore(context: Context) {
 
     fun setSponsorBlock(on: Boolean) = update { it.copy(sponsorBlock = on) }
     fun setAutoplay(on: Boolean) = update { it.copy(autoplay = on) }
+    fun setMiniPlayerMode(on: Boolean) = update { it.copy(miniPlayerMode = on) }
     fun setDarkTheme(dark: Boolean?) = update { it.copy(darkTheme = dark) }
 
     private fun List<Float>.padEnd(size: Int, value: Float): List<Float> =
@@ -152,6 +155,7 @@ class LibraryStore(context: Context) {
                 eqEnabled = root["eqEnabled"]?.jsonPrimitive?.booleanOrNull ?: true,
                 sponsorBlock = root["sponsorBlock"]?.jsonPrimitive?.booleanOrNull ?: true,
                 autoplay = root["autoplay"]?.jsonPrimitive?.booleanOrNull ?: true,
+                miniPlayerMode = root["miniPlayerMode"]?.jsonPrimitive?.booleanOrNull ?: false,
                 darkTheme = root["darkTheme"]?.jsonPrimitive?.booleanOrNull,
             )
         } catch (_: Exception) {
@@ -173,6 +177,7 @@ class LibraryStore(context: Context) {
                 put("eqEnabled", state.eqEnabled)
                 put("sponsorBlock", state.sponsorBlock)
                 put("autoplay", state.autoplay)
+                put("miniPlayerMode", state.miniPlayerMode)
                 state.darkTheme?.let { put("darkTheme", it) }
             }
             val tmp = File(file.parentFile, "library.json.tmp")
