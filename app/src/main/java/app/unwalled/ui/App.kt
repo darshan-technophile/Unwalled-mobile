@@ -195,13 +195,17 @@ fun UnwalledRoot(
     Scaffold(
         bottomBar = {
             Column {
-                if (!showFullPlayer) {
-                    MiniEmbedPlayer(
-                        state = playerState,
-                        controller = controller,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                if (!showFullPlayer && playerState.embedMode) {
+                    // Video lives in the player sheet where the thumbnail
+                    // was. Keep the WebView attached (invisible) while
+                    // browsing so embed audio doesn't die with the sheet.
+                    androidx.compose.ui.viewinterop.AndroidView(
+                        factory = { ctx ->
+                            app.unwalled.playback.EmbedPlayer.view(ctx).also { wv ->
+                                (wv.parent as? android.view.ViewGroup)?.removeView(wv)
+                            }
+                        },
+                        modifier = Modifier.size(1.dp),
                     )
                 }
                 if (playerState.current != null) {
