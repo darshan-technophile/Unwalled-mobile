@@ -14,6 +14,14 @@ built around the same ideals. Architecture ideas were studied from
 open-source Android music apps (see `RESEARCH.md`) — no code was copied
 from them; every dependency is Apache-2.0 (see `THIRD_PARTY.md`).
 
+## download
+
+Latest beta, one tap: **[download unwalled.apk](https://github.com/darshan-technophile/Unwalled-mobile/releases/latest/download/unwalled.apk)**
+
+Allow installs from your browser/files app when Android asks.
+Debug-signed beta build, Android 8.0+. All releases:
+https://github.com/darshan-technophile/Unwalled-mobile/releases
+
 ## features
 
 - **trending first** — home opens on trending tracks, same as desktop,
