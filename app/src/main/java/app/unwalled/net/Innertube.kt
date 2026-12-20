@@ -22,6 +22,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.net.URLEncoder
 
 /**
  * Original, minimal Innertube client written for Unwalled.
@@ -323,6 +324,38 @@ object Innertube {
             }
         }
         throw ResolveException("search face-planted. (${errors.joinToString("; ")})")
+    }
+
+    /**
+     * Autocomplete suggestions for a partial query (YouTube suggest
+     * endpoint, ds=yt). Best-effort: empty on any failure so the UI can
+     * fall back to local history. Blocking; call from IO dispatcher.
+     */
+    fun suggest(query: String): List<String> {
+        val q = query.trim()
+        if (q.isEmpty()) return emptyList()
+        return try {
+            val url = "https://suggestqueries.google.com/complete/search" +
+                "?client=firefox&ds=yt&q=" + URLEncoder.encode(q, "UTF-8")
+            val req = Request.Builder().url(url)
+                .header("User-Agent", web.userAgent).build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return emptyList()
+                parseSuggestions(resp.body?.string().orEmpty())
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    /** Parse ["query", ["suggestion", ...], ...]. Pure; unit tested. */
+    fun parseSuggestions(body: String): List<String> = try {
+        val arr = json.parseToJsonElement(body) as? JsonArray ?: return emptyList()
+        (arr.getOrNull(1) as? JsonArray)?.mapNotNull {
+            (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { s -> s.isNotEmpty() }
+        }?.distinctBy { it.lowercase() }?.take(10) ?: emptyList()
+    } catch (_: Exception) {
+        emptyList()
     }
 
     /** Related tracks for autoplay/radio. Best-effort: empty on failure. */

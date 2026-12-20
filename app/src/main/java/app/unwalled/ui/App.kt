@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MoreVert
@@ -72,6 +75,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -84,6 +89,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.unwalled.data.LibraryState
+import app.unwalled.data.SearchHistoryLogic
 import app.unwalled.data.LibraryStore
 import app.unwalled.data.Playlist
 import app.unwalled.data.Track
@@ -93,6 +99,7 @@ import app.unwalled.playback.PlayerController
 import app.unwalled.util.TextUtil
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -108,6 +115,20 @@ private sealed interface LoadState {
         val loadingMore: Boolean = false,
     ) : LoadState
     data class Failed(val message: String) : LoadState
+}
+
+/**
+ * Search-tab state hoisted to the root so switching tabs and coming
+ * back restores the query, filter, results and scroll position
+ * instead of starting fresh.
+ */
+private class SearchUiState {
+    var query by mutableStateOf("")
+    var results by mutableStateOf<LoadState?>(null)
+    var mode by mutableStateOf(Innertube.SearchMode.ALL)
+    var searchedQuery by mutableStateOf("")
+    var suggestions by mutableStateOf<List<String>>(emptyList())
+    val resultsListState = LazyListState()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -132,6 +153,7 @@ fun UnwalledRoot(
     val downloadProgress by downloader.progress.collectAsState()
 
     var tab by remember { mutableStateOf(Tab.HOME) }
+    val searchState = remember { SearchUiState() }
     var trending by remember { mutableStateOf<LoadState>(LoadState.Loading) }
     var bannerError by remember { mutableStateOf<String?>(null) }
     var showFullPlayer by remember { mutableStateOf(false) }
@@ -319,6 +341,8 @@ fun UnwalledRoot(
                     onAddToPlaylist = { playlistPickerFor = it },
                 )
                 Tab.SEARCH -> SearchTab(
+                    state = searchState,
+                    library = library,
                     libState = libState,
                     currentVideoId = playerState.current?.videoId,
                     onPlay = { tracks, index -> controller.playQueue(tracks, index) },
@@ -628,6 +652,8 @@ private fun CategoryRow(label: String, items: List<String>, onPick: (String) -> 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SearchTab(
+    state: SearchUiState,
+    library: LibraryStore,
     libState: LibraryState,
     currentVideoId: String?,
     onPlay: (List<Track>, Int) -> Unit,
@@ -640,24 +666,28 @@ private fun SearchTab(
     onError: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var query by remember { mutableStateOf("") }
-    var results by remember { mutableStateOf<LoadState?>(null) }
-    var mode by remember { mutableStateOf(Innertube.SearchMode.ALL) }
-    var searchedQuery by remember { mutableStateOf("") }
+    val focusManager = LocalFocusManager.current
+    var focused by remember { mutableStateOf(false) }
 
-    fun runSearch(newMode: Innertube.SearchMode = mode) {
-        val q = query.trim()
+    fun runSearch(
+        newMode: Innertube.SearchMode = state.mode,
+        queryOverride: String? = null,
+    ) {
+        val q = (queryOverride ?: state.query).trim()
         if (q.isEmpty()) return
+        state.query = q
+        focusManager.clearFocus()
         Track.videoIdFromUrl(q)?.let { id ->
             if (q.contains("youtube") || q.contains("youtu.be")) {
                 onPlaySingle(Track(id, "youtube link"))
                 return
             }
         }
-        searchedQuery = q
-        results = LoadState.Loading
+        library.addSearchQuery(q)
+        state.searchedQuery = q
+        state.results = LoadState.Loading
         scope.launch {
-            results = try {
+            state.results = try {
                 val page = withContext(Dispatchers.IO) { Innertube.searchPage(q, newMode) }
                 LoadState.Ready(page.tracks, page.continuation)
             } catch (e: Exception) {
@@ -667,14 +697,14 @@ private fun SearchTab(
     }
 
     fun loadMore() {
-        val current = results as? LoadState.Ready ?: return
+        val current = state.results as? LoadState.Ready ?: return
         val token = current.continuation ?: return
         if (current.loadingMore) return
-        results = current.copy(loadingMore = true)
+        state.results = current.copy(loadingMore = true)
         scope.launch {
-            results = try {
+            state.results = try {
                 val page = withContext(Dispatchers.IO) {
-                    Innertube.searchPage("", mode, token)
+                    Innertube.searchPage("", state.mode, token)
                 }
                 val seen = current.tracks.map { it.videoId }.toSet()
                 current.copy(
@@ -689,18 +719,40 @@ private fun SearchTab(
         }
     }
 
+    // Autocomplete: debounce, stale requests die with the effect.
+    // Offline/failure just leaves history standing there looking useful.
+    LaunchedEffect(state.query, focused) {
+        val q = state.query.trim()
+        if (!focused || q.isEmpty()) {
+            state.suggestions = emptyList()
+            return@LaunchedEffect
+        }
+        delay(250)
+        state.suggestions = withContext(Dispatchers.IO) { Innertube.suggest(q) }
+    }
+
+    val historyMatches = SearchHistoryLogic.filter(libState.searchHistory, state.query)
+    val suggestionMatches = state.suggestions.filterNot { sug ->
+        sug.equals(state.query.trim(), ignoreCase = true) ||
+            historyMatches.any { it.equals(sug, ignoreCase = true) }
+    }
+    // History + suggestions take over while the field is focused;
+    // results wait underneath, untouched, for when focus leaves.
+    val showPanel = focused
+
     Column(Modifier.fillMaxSize()) {
         OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
+            value = state.query,
+            onValueChange = { state.query = it },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .onFocusChanged { focused = it.isFocused },
             placeholder = { Text("search youtube, or paste a link") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
+                if (state.query.isNotEmpty()) {
+                    IconButton(onClick = { state.query = "" }) {
                         Icon(Icons.Filled.Close, contentDescription = "clear")
                     }
                 }
@@ -720,16 +772,118 @@ private fun SearchTab(
                 Innertube.SearchMode.VIDEOS to "music videos",
             )) {
                 FilterChip(
-                    selected = mode == m,
+                    selected = state.mode == m,
                     onClick = {
-                        mode = m
-                        if (searchedQuery.isNotEmpty()) runSearch(m)
+                        state.mode = m
+                        if (state.searchedQuery.isNotEmpty()) runSearch(m)
                     },
                     label = { Text(label) },
                 )
             }
         }
-        when (val r = results) {
+        if (showPanel) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                if (historyMatches.isNotEmpty()) {
+                    item(key = "history-header") {
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "recent searches",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = { library.clearSearchHistory() }) {
+                                Text("clear all")
+                            }
+                        }
+                    }
+                    items(historyMatches, key = { "history-$it" }) { entry ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { runSearch(queryOverride = entry) }
+                                .padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Filled.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(Modifier.width(14.dp))
+                            Text(
+                                entry,
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(onClick = { library.removeSearchQuery(entry) }) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = "remove $entry from history",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                if (suggestionMatches.isNotEmpty()) {
+                    item(key = "suggestions-header") {
+                        Text(
+                            "suggestions",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp),
+                        )
+                    }
+                    items(suggestionMatches, key = { "suggestion-$it" }) { entry ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { runSearch(queryOverride = entry) }
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Filled.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(Modifier.width(14.dp))
+                            Text(
+                                entry,
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                if (historyMatches.isEmpty() && suggestionMatches.isEmpty()) {
+                    item(key = "panel-empty") {
+                        Box(
+                            Modifier.fillMaxWidth().padding(32.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "search anything on youtube.\nno account, no ads.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+            return@Column
+        }
+        when (val r = state.results) {
             null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     "search anything on youtube.\nno account, no ads.",
@@ -776,6 +930,7 @@ private fun SearchTab(
                         hasMore = r.continuation != null,
                         loadingMore = r.loadingMore,
                         onLoadMore = { loadMore() },
+                        listState = state.resultsListState,
                     )
                 }
             }
@@ -1236,8 +1391,14 @@ private fun TrackList(
     hasMore: Boolean = false,
     loadingMore: Boolean = false,
     onLoadMore: (() -> Unit)? = null,
+    listState: LazyListState? = null,
 ) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    val fallbackState = rememberLazyListState()
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        state = listState ?: fallbackState,
+        contentPadding = PaddingValues(bottom = 24.dp),
+    ) {
         itemsIndexed(tracks, key = { _, t -> t.videoId }) { index, track ->
             TrackRow(
                 track = track,

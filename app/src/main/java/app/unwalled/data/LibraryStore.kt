@@ -31,6 +31,8 @@ data class LibraryState(
     val autoplay: Boolean = true,
     /** Mini-player (YouTube embed) instead of the resolver engine. */
     val miniPlayerMode: Boolean = false,
+    /** Past search queries, most recent first, capped at 20. */
+    val searchHistory: List<String> = emptyList(),
     val accent: String = "ultraviolet",
     val darkTheme: Boolean? = null, // null = follow system
 ) {
@@ -71,6 +73,16 @@ class LibraryStore(context: Context) {
     }
 
     fun clearHistory() = update { it.copy(history = emptyList()) }
+
+    fun addSearchQuery(query: String) = update {
+        it.copy(searchHistory = SearchHistoryLogic.add(it.searchHistory, query))
+    }
+
+    fun removeSearchQuery(query: String) = update {
+        it.copy(searchHistory = it.searchHistory.filterNot { q -> q.equals(query, ignoreCase = true) })
+    }
+
+    fun clearSearchHistory() = update { it.copy(searchHistory = emptyList()) }
 
     fun createPlaylist(name: String): Playlist {
         val playlist = Playlist(UUID.randomUUID().toString(), name.trim().ifBlank { "playlist" })
@@ -158,6 +170,9 @@ class LibraryStore(context: Context) {
                 sponsorBlock = root["sponsorBlock"]?.jsonPrimitive?.booleanOrNull ?: true,
                 autoplay = root["autoplay"]?.jsonPrimitive?.booleanOrNull ?: true,
                 miniPlayerMode = root["miniPlayerMode"]?.jsonPrimitive?.booleanOrNull ?: false,
+                searchHistory = (root["searchHistory"] as? JsonArray)?.mapNotNull {
+                    it.jsonPrimitive.contentOrNull
+                }?.filter { it.isNotBlank() }?.distinctBy { it.lowercase() }?.take(20) ?: emptyList(),
                 accent = root["accent"]?.jsonPrimitive?.contentOrNull ?: "ultraviolet",
                 darkTheme = root["darkTheme"]?.jsonPrimitive?.booleanOrNull,
             )
@@ -181,6 +196,9 @@ class LibraryStore(context: Context) {
                 put("sponsorBlock", state.sponsorBlock)
                 put("autoplay", state.autoplay)
                 put("miniPlayerMode", state.miniPlayerMode)
+                put("searchHistory", buildJsonArray {
+                    state.searchHistory.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
+                })
                 put("accent", state.accent)
                 state.darkTheme?.let { put("darkTheme", it) }
             }
@@ -193,5 +211,23 @@ class LibraryStore(context: Context) {
         } catch (_: Exception) {
             // Persistence failure must never crash playback; state stays in memory.
         }
+    }
+}
+
+/** Pure search-history rules; unit tested. */
+object SearchHistoryLogic {
+    const val MAX = 20
+
+    fun add(existing: List<String>, query: String): List<String> {
+        val q = query.trim()
+        if (q.isEmpty()) return existing
+        return (listOf(q) + existing.filterNot { it.equals(q, ignoreCase = true) }).take(MAX)
+    }
+
+    /** History entries matching the typed text (substring, case-insensitive). */
+    fun filter(existing: List<String>, query: String): List<String> {
+        val q = query.trim()
+        if (q.isEmpty()) return existing
+        return existing.filter { it.contains(q, ignoreCase = true) }
     }
 }
