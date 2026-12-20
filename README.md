@@ -103,6 +103,7 @@ GitHub [darshan-technophile](https://github.com/darshan-technophile).
 
 ## license
 
-No license file yet for the Unwalled code, so default copyright
-applies: all rights reserved by Darshan. Ask before reusing the code.
+Unwalled is free software: you can redistribute it and/or modify it
+under the terms of the GNU General Public License v3.0 — see
+[`LICENSE`](LICENSE). Copyright (C) 2026 Darshan Saravanan.
 Third-party libraries keep their own licenses — see `THIRD_PARTY.md`.
