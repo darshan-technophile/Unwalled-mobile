@@ -2,10 +2,11 @@
 
 **music without paywalls.**
 
-Unwalled for Android: search anything on YouTube and play it in full,
-with a real 5-band equalizer, lyrics that follow the song, and downloads
-that land on your phone as actual files in `Music/Unwalled`. No
-subscription, no ads, no account.
+Unwalled for Android — **v1.0, the first stable release.** Search any
+music and play it in full, with a real 5-band equalizer, lyrics that
+follow the song, and downloads that land on your phone as actual files
+in `Music/Unwalled`. No subscription, no ads, no account. Premium
+features, free.
 
 This is the Android companion to the Linux app. The Linux app is a GUI
 around Shellbeats; Shellbeats can't run on Android, so this app is an
@@ -16,21 +17,30 @@ from them; every dependency is Apache-2.0 (see `THIRD_PARTY.md`).
 
 ## download
 
-Latest beta, one tap: **[download unwalled.apk](https://github.com/darshan-technophile/Unwalled-mobile/releases/latest/download/unwalled.apk)**
+Latest stable (v1.0), one tap: **[download unwalled.apk](https://github.com/darshan-technophile/Unwalled-mobile/releases/latest/download/unwalled.apk)**
 
-Allow installs from your browser/files app when Android asks.
-Debug-signed beta build, Android 8.0+. All releases:
+1. Download `unwalled.apk` and open it.
+2. Allow installs from your browser/files app when Android asks.
+3. If Play Protect warns, tap **Install anyway** — the build is
+   debug-signed (same key as the betas, so it upgrades right over
+   them) and the source is right here to read.
+
+Android 8.0+. All releases:
 https://github.com/darshan-technophile/Unwalled-mobile/releases
 
 ## features
 
 - **trending first** — home opens on trending tracks, same as desktop,
   with browse chips for style, language and artists up top
-- **search and stream** — search all of YouTube (regular videos too),
-  or narrow to songs / music videos; load-more paging everywhere, no
+- **search and stream** — search any music (regular videos too), or
+  narrow to songs / music videos; load-more paging everywhere, no
   handful-of-results nonsense. Paste a YouTube link
   (links open in the app too), play full tracks in the background with
   lock-screen / notification controls
+- **search that remembers** — recent searches show up first when you
+  tap the search bar (last 20, remove one or clear all), autocomplete
+  suggestions underneath as you type, and switching tabs doesn't
+  throw your query or results away
 - **queue** — play next, add to queue, shuffle, repeat, sleep timer,
   autoplay related songs when the queue ends
 - **downloads are real files** — saved to `Music/Unwalled` as
@@ -58,9 +68,14 @@ https://github.com/darshan-technophile/Unwalled-mobile/releases
   web app: toggle in settings/player for video, and it kicks in
   automatically when the resolver gets 403/sign-in walled. Downloads
   + EQ gray out in this mode; queue/shuffle/repeat/lyrics keep working
+- **picture-in-picture** — leave the app while the mini player is
+  playing and it pops out into a floating window over other apps,
+  instead of pausing like it got shy
 - **sponsorblock** — optional skipping of sponsor/intro/outro segments
 - **light and dark** — Ultraviolet: lavender by day, violet-black by
   night, bottom tab bar and compact player
+- **accent colours** — pick yours in settings (7 presets); ultraviolet
+  is the house colour, the rest are guests
 
 ## how it works
 
